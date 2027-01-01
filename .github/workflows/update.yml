@@ -1,0 +1,112 @@
+name: Update
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  push:
+    branches: [main]
+    paths: [REVISION, UPSTREAM]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Upstream release to build (default is the latest, if it is newer)
+        default: ''
+
+permissions: {}
+
+concurrency: update
+
+env:
+  UPSTREAM_REPO: Catch-up-TV-and-More/plugin.video.catchuptvandmore
+
+jobs:
+  # Runs upstream code (tests/check.py): no write access here
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      build: ${{ steps.pick.outputs.build }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          read -r version ref < UPSTREAM
+          build=false
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            build=true
+          else
+            latest=${WANTED:-$(gh api "repos/$UPSTREAM_REPO/releases/latest" --jq .tag_name)}
+            latest=${latest#v}
+            [[ $latest =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "::error::Unexpected release: $latest"; exit 1; }
+            newest=$(printf '%s\n' "$version" "$latest" | sort -V | tail -1)
+            if [ -n "$WANTED" ] || { [ "$latest" != "$version" ] && [ "$newest" = "$latest" ]; }; then
+              version=$latest ref=v$latest build=true
+            fi
+          fi
+          echo "$version ($ref), build: $build"
+          printf '%s\n' "version=$version" "ref=$ref" "build=$build" >> "$GITHUB_OUTPUT"
+
+      - if: steps.pick.outputs.build == 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.UPSTREAM_REPO }}
+          ref: ${{ steps.pick.outputs.ref }}
+          path: src
+          persist-credentials: false
+
+      - if: steps.pick.outputs.build == 'true'
+        env:
+          VERSION: ${{ steps.pick.outputs.version }}
+        run: |
+          set -euo pipefail
+          echo "$VERSION $(git -C src rev-parse HEAD)" > UPSTREAM
+          rm -rf repo
+          python3 -I build.py src "$VERSION"
+          python3 -I tests/check.py repo/plugin.video.catchuptvandmore/*.zip
+
+      - if: steps.pick.outputs.build == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: |
+            repo
+            UPSTREAM
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - if: needs.build.outputs.build == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: package
+
+      # GitHub stops scheduled workflows after 60 days without a commit
+      - name: Commit the package, or a sign of life every 30 days
+        run: |
+          set -euo pipefail
+          if [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt $((30 * 86400)) ]; then
+            date -u +%F > .last-check
+            git add .last-check
+          fi
+          git add repo UPSTREAM
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Publish $(cut -d' ' -f1 UPSTREAM), revision $(cat REVISION)"
+          git push
