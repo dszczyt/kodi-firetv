@@ -1,0 +1,35 @@
+diff --git a/service.py b/service.py
+index 0b224f1c..cf5c5880 100644
+--- a/service.py
++++ b/service.py
+@@ -4,7 +4,7 @@
+ 
+ # This file is part of Catch-up TV & More
+ 
+-from kodi_six import xbmc, xbmcaddon
++from kodi_six import xbmc, xbmcaddon, xbmcvfs
+ 
+ 
+ def autorun_addon():
+@@ -25,5 +25,21 @@ def repair_iptv_simple():
+         'RunPlugin(plugin://plugin.video.catchuptvandmore/resources/lib/iptvmanager/repair_iptv_simple/)')
+ 
+ 
++def shorten_network_timeouts():
++    """Kodi waits 20 to 30 s for a lost request, and live playback waits with it although only about 8 s
++    are buffered. Give up after 5 s instead. Kodi reads this file when it starts; an existing one is kept."""
++    path = 'special://profile/advancedsettings.xml'
++    if xbmcvfs.exists(path):
++        return
++    with xbmcvfs.File(path, 'w') as settings:
++        settings.write('<advancedsettings version="1.0">\n'
++                       '  <network>\n'
++                       '    <curlclienttimeout>5</curlclienttimeout>\n'
++                       '    <curllowspeedtime>5</curllowspeedtime>\n'
++                       '  </network>\n'
++                       '</advancedsettings>\n')
++
++
+ autorun_addon()
+ repair_iptv_simple()
++shorten_network_timeouts()

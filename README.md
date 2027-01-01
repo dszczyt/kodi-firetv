@@ -9,6 +9,10 @@ and a few fixes for Kodi 21 on Fire TV. Please do not report problems with this 
 | `20-mycanal-live-source` | Setting for the source of CNews, CStar and Europe 1 | pull request 1849 |
 | `30-android-live-freeze` | No frozen picture when switching between live channels | pull request 1850 |
 | `40-firetv-defaults` | MyCanal as the default source, 60 s delay for Arte | local |
+| `50-network-timeouts` | A lost request no longer freezes live TV: Kodi gives up after 5 s instead of 20 to 30 s | local |
+
+`50-network-timeouts` changes Kodi itself, not only this add-on: it creates `userdata/advancedsettings.xml` if there is
+none, and Kodi uses it from its next start. To undo it, go back to another version first, then delete that file.
 
 ## How it updates
 

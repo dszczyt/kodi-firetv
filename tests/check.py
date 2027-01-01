@@ -162,6 +162,34 @@ def check_mycanal_source(addon):
     assert source('Dialog', -1) == (False, True)
 
 
+def check_lost_request_does_not_freeze_live(addon):
+    """Kodi plays about 8 s ahead: it must give up on a lost request before that"""
+    with tempfile.TemporaryDirectory() as profile:
+        settings = Path(profile) / 'advancedsettings.xml'
+
+        def local(path):
+            return path.replace('special://profile/', profile + '/')
+        vfs = types.SimpleNamespace(exists=lambda path: Path(local(path)).exists(),
+                                    File=lambda path, mode='r': open(local(path), mode, encoding='utf-8'))
+
+        def start_kodi():
+            sys.modules['kodi_six'] = types.SimpleNamespace(xbmc=MagicMock(), xbmcaddon=MagicMock(), xbmcvfs=vfs)
+            try:
+                load(addon / 'service.py', 'service')
+            finally:
+                del sys.modules['kodi_six']
+
+        start_kodi()
+        root = ET.parse(settings).getroot()
+        assert root.tag == 'advancedsettings'
+        for name in ('curlclienttimeout', 'curllowspeedtime'):
+            assert 1 <= int(root.findtext('network/' + name)) < 8, name
+
+        settings.write_text('<advancedsettings/>', encoding='utf-8')
+        start_kodi()
+        assert settings.read_text(encoding='utf-8') == '<advancedsettings/>', 'existing settings must be kept'
+
+
 def main():
     warnings.simplefilter('ignore', SyntaxWarning)  # old regular expressions upstream
     sys.meta_path.insert(0, Finder)
@@ -171,7 +199,7 @@ def main():
             archive.extractall(folder)
         addon = Path(folder) / 'plugin.video.catchuptvandmore'
         for check in (check_files, check_tf1_plays_60_s_behind_live, check_video_stops_before_live,
-                      check_mycanal_source):
+                      check_mycanal_source, check_lost_request_does_not_freeze_live):
             check(addon)
             print('ok', check.__name__)
 
