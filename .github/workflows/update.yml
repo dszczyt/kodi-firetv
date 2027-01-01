@@ -20,7 +20,6 @@ env:
   UPSTREAM_REPO: Catch-up-TV-and-More/plugin.video.catchuptvandmore
 
 jobs:
-  # Runs upstream code (tests/check.py): no write access here
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -71,7 +70,6 @@ jobs:
           echo "$VERSION $(git -C src rev-parse HEAD)" > UPSTREAM
           rm -rf repo
           python3 -I build.py src "$VERSION"
-          python3 -I tests/check.py repo/plugin.video.catchuptvandmore/*.zip
 
       - if: steps.pick.outputs.build == 'true'
         uses: actions/upload-artifact@v7
@@ -82,8 +80,27 @@ jobs:
             UPSTREAM
           if-no-files-found: error
 
-  publish:
+  # The only job that runs upstream code: it cannot change the package or the repository
+  test:
     needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - if: needs.build.outputs.build == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: ${{ runner.temp }}/package
+      - if: needs.build.outputs.build == 'true'
+        run: python3 -I tests/check.py "$RUNNER_TEMP"/package/repo/plugin.video.catchuptvandmore/*.zip
+
+  publish:
+    needs: [build, test]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -95,6 +112,22 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: package
+          path: ${{ runner.temp }}/package
+
+      - if: needs.build.outputs.build == 'true'
+        name: Copy the expected files only
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/package"
+          test -z "$(find . ! -type f ! -type d)"
+          grep -qxE '[0-9.]+(~beta[0-9]+)? [0-9a-f]{40}' UPSTREAM
+          for addon in plugin.video.catchuptvandmore repository.dszczyt; do
+            mkdir -p "$GITHUB_WORKSPACE/repo/$addon"
+            cp "repo/$addon/$addon"-*.zip "$GITHUB_WORKSPACE/repo/$addon/"
+          done
+          cp repo/plugin.video.catchuptvandmore/{icon.png,fanart.jpg} "$GITHUB_WORKSPACE/repo/plugin.video.catchuptvandmore/"
+          cp repo/addons.xml repo/addons.xml.md5 "$GITHUB_WORKSPACE/repo/"
+          cp UPSTREAM "$GITHUB_WORKSPACE/"
 
       # GitHub stops scheduled workflows after 60 days without a commit
       - name: Commit the package, or a sign of life every 30 days
