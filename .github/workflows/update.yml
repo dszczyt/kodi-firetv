@@ -27,6 +27,7 @@ jobs:
       contents: read
     outputs:
       build: ${{ steps.pick.outputs.build }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -72,6 +73,7 @@ jobs:
           python3 -I build.py src "$VERSION"
 
       - if: steps.pick.outputs.build == 'true'
+        id: upload
         uses: actions/upload-artifact@v7
         with:
           name: package
@@ -94,7 +96,7 @@ jobs:
       - if: needs.build.outputs.build == 'true'
         uses: actions/download-artifact@v8
         with:
-          name: package
+          artifact-ids: ${{ needs.build.outputs.artifact }}
           path: ${{ runner.temp }}/package
       - if: needs.build.outputs.build == 'true'
         run: python3 -I tests/check.py "$RUNNER_TEMP"/package/repo/plugin.video.catchuptvandmore/*.zip
@@ -111,7 +113,7 @@ jobs:
       - if: needs.build.outputs.build == 'true'
         uses: actions/download-artifact@v8
         with:
-          name: package
+          artifact-ids: ${{ needs.build.outputs.artifact }}
           path: ${{ runner.temp }}/package
 
       - if: needs.build.outputs.build == 'true'
