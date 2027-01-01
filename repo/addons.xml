@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<addons><addon id="plugin.video.catchuptvandmore" name="Catch-up TV &amp; More" version="10.0.2.43~beta11.1" provider-name="SylvainCecchetto,wwark,joaopa">
+<addons><addon id="plugin.video.catchuptvandmore" name="Catch-up TV &amp; More" version="10.0.2.43~beta11.2" provider-name="SylvainCecchetto,wwark,joaopa">
   <requires>
     
     <import addon="script.module.codequick" version="0.9.13" />
